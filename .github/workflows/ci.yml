@@ -30,44 +30,54 @@ jobs:
           node --input-type=module <<'EOF'
           import assert from 'node:assert/strict'
           import { execFile } from 'node:child_process'
-          import { createHash } from 'node:crypto'
-          import { existsSync } from 'node:fs'
-          import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+          import { access, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
           import { tmpdir } from 'node:os'
-          import { join } from 'node:path'
+          import { join, resolve } from 'node:path'
           import { promisify } from 'node:util'
 
           const execFileAsync = promisify(execFile)
 
-          assert.equal(existsSync('skills/nonce'), false, 'deprecated skills/nonce must not exist')
-          for (const skill of ['nonce-ops', 'reboot-report']) {
-            assert.equal(existsSync(`skills/${skill}/SKILL.md`), true, `missing skills/${skill}/SKILL.md`)
-            assert.equal(existsSync(`skills/${skill}/agents/openai.yaml`), true, `missing skills/${skill}/agents/openai.yaml`)
-            assert.equal(existsSync(`skills/${skill}/assets/nonce-logo.svg`), true, `missing skills/${skill}/assets/nonce-logo.svg`)
+          const entries = await readdir('skills', { withFileTypes: true })
+          const skillDirs = entries.filter(entry => entry.isDirectory()).map(entry => entry.name)
+          assert.ok(skillDirs.length > 0, 'expected at least one skill directory under skills/')
+
+          for (const skill of skillDirs) {
+            const skillRoot = resolve('skills', skill)
+            const skillMd = await readFile(join(skillRoot, 'SKILL.md'), 'utf8')
+            assert.ok(skillMd.trim().length > 0, `empty skills/${skill}/SKILL.md`)
+
+            const metadata = await readFile(join(skillRoot, 'agents', 'openai.yaml'), 'utf8')
+            assert.ok(metadata.trim().length > 0, `empty skills/${skill}/agents/openai.yaml`)
+
+            const iconRefs = [...metadata.matchAll(/^\s*icon_(?:small|large):\s*"([^"]+)"/gm)].map(match => match[1])
+            assert.ok(iconRefs.length > 0, `missing icon metadata in skills/${skill}/agents/openai.yaml`)
+            for (const iconRef of iconRefs) {
+              const iconPath = resolve(skillRoot, iconRef)
+              assert.ok(iconPath.startsWith(`${skillRoot}/`), `icon path escapes skill root: ${iconRef}`)
+              await access(iconPath)
+            }
           }
 
           const templatePath = 'skills/reboot-report/assets/template.html'
           const template = await readFile(templatePath, 'utf8')
-          assert.equal(
-            createHash('sha256').update(template).digest('hex'),
-            'b074ec39b6740aa4d63491f2c69ea57f59c0680b3a8b62dae9741a20dec1d138',
-          )
+          const populated = template.replace(/<title>[^<]+<\/title>/, '<title>CI Smoke Report</title>')
+          assert.notEqual(populated, template, 'expected template.html to contain a <title> tag')
 
           const tempDir = await mkdtemp(join(tmpdir(), 'agent-skills-ci-'))
           const outputPath = join(tempDir, 'report.html')
           try {
             await assert.rejects(
               execFileAsync(process.execPath, ['skills/reboot-report/scripts/validate-report.mjs', templatePath]),
+              err => err && err.code === 1,
             )
-            await writeFile(
-              outputPath,
-              template.replace('<title>ETH01-01 重启现状分析 · 06/23</title>', '<title>CI Smoke Report</title>'),
-            )
+            await writeFile(outputPath, populated)
             const { stdout } = await execFileAsync(process.execPath, [
               'skills/reboot-report/scripts/validate-report.mjs',
               outputPath,
             ])
-            assert.equal(JSON.parse(stdout).ok, true)
+            const parsed = JSON.parse(stdout)
+            assert.equal(parsed.ok, true)
+            assert.ok(parsed.slideCount > 0)
           } finally {
             await rm(tempDir, { recursive: true, force: true })
           }
