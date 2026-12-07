@@ -49,8 +49,9 @@ and output fields.
 ## Response Limits and Units
 
 - **4 MB response cap:** List/search schemas permit `page_size` up to 10,000,
-  but Nonce MCP rejects any single response over 4 MB (~2,500–3,500 miners).
-  Keep `page_size <= 1000` on large farms and paginate with `page`.
+  but Nonce MCP rejects any single response over 4 MB. Start with a
+  conservative `page_size` (`<= 1000`), paginate with `page`, and lower
+  `page_size` if a call exceeds the limit.
 - **Hashrate presentation:** API hashrate fields are in **H/s**. Convert to
   TH/s (`1e12`) or PH/s (`1e15`) when presenting results; never report raw H/s
   values as TH/s.

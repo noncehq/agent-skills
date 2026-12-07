@@ -39,7 +39,8 @@ jobs:
 
           const entries = await readdir('skills', { withFileTypes: true })
           const skillDirs = entries.filter(entry => entry.isDirectory()).map(entry => entry.name)
-          assert.ok(skillDirs.length > 0, 'expected at least one skill directory under skills/')
+          assert.ok(skillDirs.includes('nonce-ops'), 'missing skills/nonce-ops')
+          assert.ok(skillDirs.includes('reboot-report'), 'missing skills/reboot-report')
 
           for (const skill of skillDirs) {
             const skillRoot = resolve('skills', skill)
@@ -47,9 +48,11 @@ jobs:
             assert.ok(skillMd.trim().length > 0, `empty skills/${skill}/SKILL.md`)
 
             const metadata = await readFile(join(skillRoot, 'agents', 'openai.yaml'), 'utf8')
-            assert.ok(metadata.trim().length > 0, `empty skills/${skill}/agents/openai.yaml`)
+            assert.match(metadata, /^interface:\s*$/m, `invalid skills/${skill}/agents/openai.yaml`)
 
-            const iconRefs = [...metadata.matchAll(/^\s*icon_(?:small|large):\s*"([^"]+)"/gm)].map(match => match[1])
+            const iconRefs = [...metadata.matchAll(/^\s*icon_(?:small|large):\s*(?:"([^"]+)"|'([^']+)'|([^\s#]+))/gm)].map(
+              match => match[1] ?? match[2] ?? match[3],
+            )
             assert.ok(iconRefs.length > 0, `missing icon metadata in skills/${skill}/agents/openai.yaml`)
             for (const iconRef of iconRefs) {
               const iconPath = resolve(skillRoot, iconRef)
@@ -59,25 +62,36 @@ jobs:
           }
 
           const templatePath = 'skills/reboot-report/assets/template.html'
+          const validatorPath = 'skills/reboot-report/scripts/validate-report.mjs'
           const template = await readFile(templatePath, 'utf8')
-          const populated = template.replace(/<title>[^<]+<\/title>/, '<title>CI Smoke Report</title>')
-          assert.notEqual(populated, template, 'expected template.html to contain a <title> tag')
+          const titleOnly = template.replace(/<title>[^<]+<\/title>/, '<title>CI Smoke Report</title>')
+          const populated = titleOnly
+            .replace('ETH01-01 重启现状分析', 'FARM-B 重启现状分析')
+            .replace('CANGO · 埃塞俄比亚 · 数据范围 06/22 全天 + 06/23 部分', 'DEMO · 德州 · 数据范围 07/01 – 07/08')
+            .replace('06/22 全场共 2,397 次重启', '07/01–07/08 全场共 412 次重启')
+            .replace('减少非必要重启，预计每月挽回约 $10,000', '对齐样本正向回升汇总')
+            .replace('限电恢复后，健康矿机被批量重启，每天约 2,123 台', '稳定运行期低算力矿机重启触发偏保守')
 
           const tempDir = await mkdtemp(join(tmpdir(), 'agent-skills-ci-'))
-          const outputPath = join(tempDir, 'report.html')
           try {
             await assert.rejects(
-              execFileAsync(process.execPath, ['skills/reboot-report/scripts/validate-report.mjs', templatePath]),
+              execFileAsync(process.execPath, [validatorPath, templatePath]),
               err => err && err.code === 1,
             )
-            await writeFile(outputPath, populated)
-            const { stdout } = await execFileAsync(process.execPath, [
-              'skills/reboot-report/scripts/validate-report.mjs',
-              outputPath,
-            ])
+
+            const titleOnlyPath = join(tempDir, 'title-only.html')
+            await writeFile(titleOnlyPath, titleOnly)
+            await assert.rejects(
+              execFileAsync(process.execPath, [validatorPath, titleOnlyPath]),
+              err => err && err.code === 1,
+            )
+
+            const populatedPath = join(tempDir, 'report.html')
+            await writeFile(populatedPath, populated)
+            const { stdout } = await execFileAsync(process.execPath, [validatorPath, populatedPath])
             const parsed = JSON.parse(stdout)
             assert.equal(parsed.ok, true)
-            assert.ok(parsed.slideCount > 0)
+            assert.ok(parsed.slideCount >= 17)
           } finally {
             await rm(tempDir, { recursive: true, force: true })
           }

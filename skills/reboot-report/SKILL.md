@@ -92,13 +92,11 @@ MCP tools.
      available** (for example in `claude.ai` web or sandboxed MCP-only hosts),
      perform the same checks inline against your generated HTML before
      returning it:
-     - Confirm the output is not identical to `assets/template.html` and no
-       example farm name, dates, or sample figures remain.
-     - Confirm at least 18 HTML comments (`<!-- ... -->`) and 13 CSS comments
-       (`/* ... */`) from the template are preserved.
-     - Confirm at least 17 `<section class="slide"...>` slides remain in order
-       with the original `style` block, responsive rules, and print rules
-       intact.
+     - Confirm all bundled example content from `assets/template.html` (cover
+       farm/dates, core findings, metrics, revenue slide, and recommendations)
+       has been replaced with the target farm's actual data.
+     - Confirm the slide order, preserved HTML/CSS template comments, `style`
+       block, layout classes, responsive rules, and print rules remain intact.
      - Confirm `<html lang="...">`, `<meta name="viewport" ...>`, and a
        non-empty `<title>` are present.
 
