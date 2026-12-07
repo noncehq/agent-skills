@@ -1,7 +1,0 @@
-interface:
-  display_name: "Nonce Ops"
-  short_description: "Query Nonce mining farms, diagnose alerts and reboots, and safely run batch operations"
-  icon_small: "./assets/nonce-logo.svg"
-  icon_large: "./assets/nonce-logo.svg"
-  brand_color: "#1C1D20"
-  default_prompt: "Use $nonce-ops to inspect Nonce workspaces, farms, miners, alerts, and tasks via Nonce MCP with safe write confirmation."
