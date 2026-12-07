@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [dev, main]
+    branches: [main]
   pull_request:
-    branches: [dev, main]
+    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -14,26 +14,49 @@ permissions:
   contents: read
 
 jobs:
-  ci:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6.0.3
 
-      - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@v1
+      - name: Setup Node.js
+        uses: actions/setup-node@v6.4.0
         with:
-          node-version: "24.17.0"
-          cache: true
+          node-version: "24"
 
-      - name: Install dependencies
-        run: vp install --frozen-lockfile
+      - name: Validate skill structure and assets
+        run: |
+          node --input-type=module <<'EOF'
+          import assert from 'node:assert/strict'
+          import { access, readdir, readFile } from 'node:fs/promises'
+          import { join, resolve } from 'node:path'
 
-      - name: Check formatting
-        run: vp fmt --check
+          const entries = await readdir('skills', { withFileTypes: true })
+          const skillDirs = entries.filter(entry => entry.isDirectory()).map(entry => entry.name)
+          assert.ok(skillDirs.includes('nonce-ops'), 'missing skills/nonce-ops')
+          assert.ok(skillDirs.includes('reboot-report'), 'missing skills/reboot-report')
 
-      - name: Run static checks
-        run: vp check
+          for (const skill of skillDirs) {
+            const skillRoot = resolve('skills', skill)
+            const skillMd = await readFile(join(skillRoot, 'SKILL.md'), 'utf8')
+            assert.ok(skillMd.trim().length > 0, `empty skills/${skill}/SKILL.md`)
 
-      - name: Run tests
-        run: vp test
+            const metadata = await readFile(join(skillRoot, 'agents', 'openai.yaml'), 'utf8')
+            assert.match(metadata, /^interface:\s*$/m, `invalid skills/${skill}/agents/openai.yaml`)
+
+            const iconRefs = [...metadata.matchAll(/^\s*icon_(?:small|large):\s*(?:"([^"]+)"|'([^']+)'|([^\s#]+))/gm)].map(
+              match => match[1] ?? match[2] ?? match[3],
+            )
+            assert.ok(iconRefs.length > 0, `missing icon metadata in skills/${skill}/agents/openai.yaml`)
+            for (const iconRef of iconRefs) {
+              const iconPath = resolve(skillRoot, iconRef)
+              assert.ok(iconPath.startsWith(`${skillRoot}/`), `icon path escapes skill root: ${iconRef}`)
+              await access(iconPath)
+            }
+          }
+
+          await access('skills/reboot-report/references/analysis.md')
+          await access('skills/reboot-report/assets/template.html')
+          console.log('Skill validation passed.')
+          EOF
