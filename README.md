@@ -1,171 +1,66 @@
-# Nonce Skills
+# Nonce Agent Skills
 
-Skills for Nonce. This repository builds an installable skill collection:
+Operational workflow skills for [Nonce](https://nonce.app), designed for use
+with [Nonce MCP](https://docs.nonce.app/api-guide/mcp) (`https://mcp.nonce.app/mcp`).
 
-- `nonce` lets agents write project-local JavaScript that queries and operates
-  Nonce MCP resources, processes large results in code, and returns compact
-  output. A fixed CLI remains available for one-off calls.
-- `reboot-report` analyzes one farm's reboot activity and produces a shareable HTML report. It uses either connected Nonce MCP tools or `nonce` for authenticated data access.
+> **Automatic delivery via Skills over MCP:** Clients that support the
+> `io.modelcontextprotocol/skills` extension (such as Claude web, Claude Code
+> `v2.1.331+`, and VS Code `v1.147+`) automatically receive these skills when
+> connected to `https://mcp.nonce.app/mcp`. You only need to install from this
+> repository if your client does not yet support Skills over MCP (for example
+> Cursor, Claude Desktop, or Codex).
+
+## Included Skills
+
+| Skill | Purpose |
+| --- | --- |
+| `nonce-ops` | Operational query routing, alert triage, reboot source disambiguation, pagination and 4 MB response-limit handling, and mandatory confirmation for write or `Create*TaskBatch` operations. |
+| `reboot-report` | Read-only farm reboot analysis and externally shareable HTML slide-deck report workflow. |
+
+Both skills rely on an authenticated **Nonce MCP** connection
+(`https://mcp.nonce.app/mcp`) for all data access and authorization. The
+legacy standalone `nonce` local-client skill has been removed.
+
+## Installation (for clients without Skills over MCP)
+
+1. Connect your AI client to Nonce MCP (`https://mcp.nonce.app/mcp`) and sign
+   in with your Nonce account.
+2. Install the skills via [skills.sh](https://www.skills.sh/docs/cli):
+
+```bash
+npx skills add noncehq/agent-skills --skill nonce-ops --skill reboot-report
+```
+
+See [`INSTALL.md`](INSTALL.md) for the agent-readable installation, update, and
+verification workflow.
 
 ## Repository Structure
 
-```
-src/
-├── runtime/          # Restricted code client, OAuth storage, and internal MCP transport
-├── sdk-generator/    # MCP/OpenAPI inspection and generated artifact writer
-└── skill-scripts/    # Source for installed skill scripts
-
-scripts/
-└── generate-nonce-sdk.ts
-
-skills/               # Installable skill collection
-├── nonce/            # Nonce data-access skill, code client, and diagnostic CLI
+```text
+skills/
+├── nonce-ops/        # MCP-native operational workflow & safety guidance
 │   ├── SKILL.md
 │   ├── agents/
-│   ├── assets/
-│   ├── references/
-│   └── scripts/
-└── reboot-report/    # Read-only reboot analysis and HTML report workflow
+│   └── assets/
+└── reboot-report/    # Read-only reboot analysis & HTML report workflow
     ├── SKILL.md
     ├── agents/
     ├── assets/
     ├── references/
     └── scripts/
-
-test/                 # Runtime, generator, metadata, and smoke tests
 ```
 
-`skills/` is the collection root. Each direct child containing `SKILL.md` is an
-independently discoverable skill. `reboot-report` needs one Nonce data path: an
-existing Nonce MCP connection or the sibling `nonce` skill. See
-[`INSTALL.md`](INSTALL.md) for the selection, installation, update, and
-read-only verification flow.
+`skills/` is synced automatically from `noncehq/mcp` on production releases so
+the skills published via Skills over MCP and `npx skills add` stay identical.
 
-## Development
+## Reboot Report Validator
 
-### Prerequisites
-
-- [Vite+](https://github.com/vite-plus/vite-plus) available as `vp`
-- Node.js 22 or 24 LTS. The installed skill checks the existing runtime and does
-  not download or install one.
-- A Nonce account for authenticated SDK generation or runtime testing
-
-Install dependencies:
+When running locally with Node.js, validate a generated reboot report against
+the bundled template contract:
 
 ```bash
-vp install
+node skills/reboot-report/scripts/validate-report.mjs path/to/report.html
 ```
 
-Run checks:
-
-```bash
-vp check
-vp test
-vp run evals
-vp run evals:codex
-vp run evals:claude
-vp fmt --check
-```
-
-Format files:
-
-```bash
-vp fmt
-```
-
-## Evaluating the Skill
-
-The repository includes a local eval loop for the packaged `nonce` skill under
-`skills/nonce/`.
-
-Run the deterministic evals:
-
-```bash
-vp run evals
-```
-
-This validates raw invocation cases in `evals/cases/invoke.json`, behavior
-contracts in `evals/cases/behavior.json`, and the packaged skill's key workflow
-and safety contracts.
-
-To capture a report:
-
-```bash
-vp run evals -- --json --output evals/artifacts/last-run.json
-```
-
-Use `evals/nonce-skill-rubric.schema.json` only for out-of-band qualitative
-trace review. See `evals/README.md` for the full flow and the optional
-`plugin-eval` commands.
-
-Run the full local Codex eval suite:
-
-```bash
-vp run evals:codex
-```
-
-This provisions the current `skills/nonce/` directory into an isolated temporary
-`CODEX_HOME`, sends each raw invocation query from `evals/cases/invoke.json` to
-`codex exec --json`, and writes a normalized trigger report plus
-plugin-eval-compatible usage log under
-`evals/artifacts/codex-runs/`.
-
-Run the full local Claude Code eval suite:
-
-```bash
-vp run evals:claude
-```
-
-This provisions the current `skills/nonce/` directory as a project-level skill inside
-an isolated temporary workspace, runs every case through
-`claude -p --output-format stream-json` with user-level customization excluded,
-and writes the same normalized trigger report plus usage log under
-`evals/artifacts/claude-runs/`. Both agent suites share
-`evals/cases/invoke.json`, run each case 3 times, and report train/validation
-splits separately.
-
-## Generating Artifacts
-
-The build bundles the installed scripts and regenerates method artifacts under
-`skills/nonce/assets/` and `skills/nonce/references/tool-signatures.md`.
-
-```bash
-vp run build
-```
-
-SDK generation connects to the Nonce MCP endpoint and may need a saved local auth profile. Authenticate from the repository root when needed:
-
-```bash
-vp node -- skills/nonce/scripts/auth.mjs login
-vp node -- skills/nonce/scripts/auth.mjs verify
-```
-
-To generate only SDK artifacts:
-
-```bash
-vp run generate:nonce-sdk
-```
-
-## Reboot Report Template
-
-`skills/reboot-report/assets/template.html` is the original report deck, preserved
-with its structure, styles, and comments. Generated reports must be copied outside
-the installed skill directory and should change only report data and wording.
-Validate a completed report with:
-
-```bash
-vp node -- skills/reboot-report/scripts/validate-report.mjs path/to/report.html
-```
-
-The validator rejects an unchanged copy of the bundled example, removed template
-comments, and incomplete deck structure. A hash test prevents the bundled template
-from being reformatted or rewritten accidentally.
-
-To create a zip of the installable skill:
-
-```bash
-vp run archive:skills
-```
-
-This writes `nonce-skills.zip`, which contains `INSTALL.md` and both skill
-directories under `skills/`.
+In hosts without a local Node.js runtime or filesystem (such as `claude.ai`
+web), `skills/reboot-report/SKILL.md` provides an equivalent inline checklist.
