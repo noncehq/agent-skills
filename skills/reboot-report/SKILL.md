@@ -101,6 +101,7 @@ MCP tools.
        intact.
      - Confirm `<html lang="...">`, `<meta name="viewport" ...>`, and a
        non-empty `<title>` are present.
+
 8. Inspect every slide before returning the file (when a desktop preview is
    available, check text fit, chart labels, page order, and print preview).
 
