@@ -46,21 +46,8 @@ skills/
     ├── SKILL.md
     ├── agents/
     ├── assets/
-    ├── references/
-    └── scripts/
+    └── references/
 ```
 
 `skills/` is synced automatically from `noncehq/mcp` on production releases so
 the skills published via Skills over MCP and `npx skills add` stay identical.
-
-## Reboot Report Validator
-
-When running locally with Node.js, validate a generated reboot report against
-the bundled template contract:
-
-```bash
-node skills/reboot-report/scripts/validate-report.mjs path/to/report.html
-```
-
-In hosts without a local Node.js runtime or filesystem (such as `claude.ai`
-web), `skills/reboot-report/SKILL.md` provides an equivalent inline checklist.

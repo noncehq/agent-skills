@@ -25,17 +25,12 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Validate skill structure and reboot-report validator
+      - name: Validate skill structure and assets
         run: |
           node --input-type=module <<'EOF'
           import assert from 'node:assert/strict'
-          import { execFile } from 'node:child_process'
-          import { access, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-          import { tmpdir } from 'node:os'
+          import { access, readdir, readFile } from 'node:fs/promises'
           import { join, resolve } from 'node:path'
-          import { promisify } from 'node:util'
-
-          const execFileAsync = promisify(execFile)
 
           const entries = await readdir('skills', { withFileTypes: true })
           const skillDirs = entries.filter(entry => entry.isDirectory()).map(entry => entry.name)
@@ -61,39 +56,7 @@ jobs:
             }
           }
 
-          const templatePath = 'skills/reboot-report/assets/template.html'
-          const validatorPath = 'skills/reboot-report/scripts/validate-report.mjs'
-          const template = await readFile(templatePath, 'utf8')
-          const titleOnly = template.replace(/<title>[^<]+<\/title>/, '<title>CI Smoke Report</title>')
-          const populated = titleOnly
-            .replace('ETH01-01 重启现状分析', 'FARM-B 重启现状分析')
-            .replace('CANGO · 埃塞俄比亚 · 数据范围 06/22 全天 + 06/23 部分', 'DEMO · 德州 · 数据范围 07/01 – 07/08')
-            .replace('06/22 全场共 2,397 次重启', '07/01–07/08 全场共 412 次重启')
-            .replace('减少非必要重启，预计每月挽回约 $10,000', '对齐样本正向回升汇总')
-            .replace('限电恢复后，健康矿机被批量重启，每天约 2,123 台', '稳定运行期低算力矿机重启触发偏保守')
-
-          const tempDir = await mkdtemp(join(tmpdir(), 'agent-skills-ci-'))
-          try {
-            await assert.rejects(
-              execFileAsync(process.execPath, [validatorPath, templatePath]),
-              err => err && err.code === 1,
-            )
-
-            const titleOnlyPath = join(tempDir, 'title-only.html')
-            await writeFile(titleOnlyPath, titleOnly)
-            await assert.rejects(
-              execFileAsync(process.execPath, [validatorPath, titleOnlyPath]),
-              err => err && err.code === 1,
-            )
-
-            const populatedPath = join(tempDir, 'report.html')
-            await writeFile(populatedPath, populated)
-            const { stdout } = await execFileAsync(process.execPath, [validatorPath, populatedPath])
-            const parsed = JSON.parse(stdout)
-            assert.equal(parsed.ok, true)
-            assert.ok(parsed.slideCount >= 17)
-          } finally {
-            await rm(tempDir, { recursive: true, force: true })
-          }
+          await access('skills/reboot-report/references/analysis.md')
+          await access('skills/reboot-report/assets/template.html')
           console.log('Skill validation passed.')
           EOF

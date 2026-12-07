@@ -70,36 +70,14 @@ MCP tools.
    order, responsive rules, and print rules. Do not reformat or redesign the
    template. When data is unavailable, write "数据不足" or "待确认" in the
    existing component instead of inventing data or removing the section.
-7. Validate the completed report:
-   - **When a local Node.js runtime and skill directory are available** (for
-     example in Claude Code, VS Code, Cursor, or Codex), resolve the directory
-     containing this `SKILL.md` as `REBOOT_REPORT_SKILL_HOME` on macOS/Linux or
-     `$RebootReportSkillHome` on Windows and run:
-
-     macOS/Linux:
-
-     ```bash
-     node "$REBOOT_REPORT_SKILL_HOME/scripts/validate-report.mjs" "/path/to/report.html"
-     ```
-
-     PowerShell:
-
-     ```powershell
-     node (Join-Path $RebootReportSkillHome "scripts/validate-report.mjs") "C:\path\report.html"
-     ```
-
-   - **When no local Node.js execution environment or filesystem path is
-     available** (for example in `claude.ai` web or sandboxed MCP-only hosts),
-     perform the same checks inline against your generated HTML before
-     returning it:
-     - Confirm all bundled example content from `assets/template.html` (cover
-       farm/dates, core findings, metrics, revenue slide, and recommendations)
-       has been replaced with the target farm's actual data.
-     - Confirm the slide order, preserved HTML/CSS template comments, `style`
-       block, layout classes, responsive rules, and print rules remain intact.
-     - Confirm `<html lang="...">`, `<meta name="viewport" ...>`, and a
-       non-empty `<title>` are present.
-
+7. Verify the completed report before returning it:
+   - Confirm all bundled example content from `assets/template.html` (cover
+     farm/dates, core findings, metrics, revenue slide, and recommendations) has
+     been replaced with the target farm's actual data.
+   - Confirm the slide order, preserved HTML/CSS template comments, `style`
+     block, layout classes, responsive rules, and print rules remain intact.
+   - Confirm `<html lang="...">`, `<meta name="viewport" ...>`, and a
+     non-empty `<title>` are present.
 8. Inspect every slide before returning the file (when a desktop preview is
    available, check text fit, chart labels, page order, and print preview).
 
