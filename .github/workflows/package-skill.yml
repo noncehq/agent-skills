@@ -18,7 +18,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          test -f skills/nonce/SKILL.md
+          test ! -e skills/nonce
+          test -f skills/nonce-ops/SKILL.md
           test -f skills/reboot-report/SKILL.md
           test -f INSTALL.md
           mkdir -p dist

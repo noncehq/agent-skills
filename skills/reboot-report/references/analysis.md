@@ -26,15 +26,17 @@
   报告或分析记录中注明最终使用的字段。
 - 库存、机型和理论算力若来自当前快照，必须标明快照时间，不能伪装成历史
   时点数据。
-- `listMiners` 的 `hashrate` 与 `expected_hashrate` 单位是 H/s；只有展示时
-  才换算成 TH/s 或 PH/s。不要把原始值直接当成 TH/s。
-- `getMinerStats.by_type` 的分类可重叠，不能相加；在线矿机数应使用
-  `total - stale`。机型卡片优先使用
-  `miner_model[].theoretical_hashrate`，并注明它来自当前快照。
-- `listMiners.reboot_count` 与 `low_uptime_reboot_count` 是默认最近 7 天的
-  聚合值。报告窗口不是同一个 7 天时，只把它们用于交叉检查，事实总量仍
-  从 `listMinerRebootEvents` 按报告窗口计算。
-- 当前运营标签使用 `tags`；`ops_status` 已废弃且固定为 null。
+- `ListMiners` 的 `hashrate` 与 `expected_hashrate` 以及重启事件的
+  `before.hashrate`、`before.avg_hashrate`、`after.hashrate`、
+  `after.avg_hashrate` 单位都是 H/s；只有展示时才换算成 TH/s 或 PH/s。
+  不要把原始值直接当成 TH/s。
+- `QueryFarmMinerMetrics` 的 `classification`（`healthy`、`abnormal`、
+  `sleep`、`stale`）分类可重叠，不能相加；在线矿机数应使用
+  `total - classification.stale`。机型卡片优先使用
+  `miner_models[].theoretical_hashrate`，并注明它来自当前快照。
+- 事实重启总量与单机重启次数统一按报告窗口从 `ListFarmRebootEvents` 计算
+  （单机抽查可用 `ListMinerRebootEvents`）。
+- 当前运营标签使用 `tags`。
 - 自动化批次若包含 `metadata.filterSummary`，可用 `total`、`passed` 与各
   `skipped...` 字段解释筛选瓶颈；手动批次没有该字段时不要补造。
 - 所有比例都保存分子、分母；分母变化时分开展示，不混用“全部任务”、
@@ -44,7 +46,7 @@
 
 | 对外用词       | 含义                                                  |
 | -------------- | ----------------------------------------------------- |
-| 检测到的重启   | `listMinerRebootEvents` 返回的场上观测事件            |
+| 检测到的重启   | `ListFarmRebootEvents` 返回的场上观测事件             |
 | Nonce 下发     | `miner.system.reboot` 任务；不等同于已经检测到重启    |
 | Nonce 对齐重启 | 一个已执行任务与一个检测事件一对一匹配后的可归因样本  |
 | 健康算力       | 默认 ≥ 80% 理论算力；若采用该默认值，必须在报告中写明 |
@@ -56,7 +58,7 @@ Nonce 任务和检测事件是两套观测，不能直接相加，也不能默�
 子集。只有“Nonce 对齐重启”才是检测事件中的可归因子集。封面分别写
 “检测到的重启 / Nonce 下发 / 成功对齐”，并显示未匹配数量。
 
-**文案语气**：用分析师白话，让非研发也能读懂。少用黑话、缩略词和网络词（如「爆量」「齐刷」「病灶」「画像」「误触」）。内部字段名（`hashrate_low`、uptime、batch）能换成白话就换；必须出现时先解释。
+**文案语气**：用分析师白话，让非研发也能读懂。少用黑话、缩略词和网络词（如「爆量」「齐刷」「病灶」「画像」「误触」）。内部字段名（`zero_hashrate`、uptime、batch）能换成白话就换；必须出现时先解释。
 
 ## 封面
 
@@ -142,8 +144,8 @@ Nonce 任务和检测事件是两套观测，不能直接相加，也不能默�
 满足越多越稳（未与场站日志交叉验证时标「疑似」）：
 
 - 短时段内很大比例矿机几乎同时出现检测重启
-- 同时段全场算力先掉后回
-- 大批 `pre_uptime` 高、`post_uptime` ≈ 0
+- 同时段全场算力（`QueryFarmMetrics`）先掉后回
+- 大批 `before.uptime` 高、`after.uptime` ≈ 0
 - 大多对不上 Nonce 重启任务
 
 健康占比高 → **疑似限电**；健康占比低、零算力为主 → **不宜判限电**（偏针对性批量）。未确认时不硬拆限电与断电。事实中保留；评估效果 / 收益时可剔除。
@@ -151,11 +153,9 @@ Nonce 任务和检测事件是两套观测，不能直接相加，也不能默�
 ### 高频自重启
 
 - 同机检测次数明显高于本场众数
-- 常伴电力异常标记，通常无 Nonce 重启任务
-- 对恰好覆盖最近 7 天的报告，可用 `reboot_count >= 10` 作为候选起点；
-  其他窗口必须从检测事件重新计算
-- `low_uptime_reboot_count / reboot_count > 50%` 只表示疑似反复启动，
-  不是硬件故障定论
+- 常伴电力异常标记（`before.anomaly_flags` / `after.anomaly_flags`），通常无 Nonce 重启任务
+- 对 7 天窗口，可用同机检测重启 ≥ 10 次作为候选起点；其他窗口须按窗口长度与本场分布从 `ListFarmRebootEvents` 重新计算
+- 若同机超过 50% 的事件 `before.uptime` 很短，只表示疑似反复短时启动，不是硬件故障定论
 
 建议区分：维修候选（密集且运行时间短）与优化候选（反复零算力、
 非硬件死循环）。事实保留；效果 / 收益可剔除。
@@ -174,17 +174,19 @@ Nonce 任务和检测事件是两套观测，不能直接相加，也不能默�
 
 - 收益主叙事只看 **Nonce 对齐重启** 中数据完整的样本，不把未匹配检测
   事件算进平台策略成绩。
-- 使用 `before_avg_hashrate` 与 `after_avg_hashrate`；缺任一值的样本不进入
+- 使用 `before.avg_hashrate`（重启前 T-30~T-5 分钟）与
+  `after.avg_hashrate`（重启后 T+15~T+60 分钟）；缺任一值的样本不进入
   增量计算，但仍进入数据完整性说明。
 - **正向增量**：仅对重启前为零/低算力且重启后回升的样本计算
-  `max(after - before, 0)`，再从 H/s 转为 PH/s。
+  `max(after.avg_hashrate - before.avg_hashrate, 0)`，再从 H/s 转为 PH/s。
 - 若没有回升持续时长，只能把“窗口内增量合计 ÷ 窗口天数 × 平均
   Hashprice”称为 **日均产出能力估算** 或 **日均 run-rate**，不能称为已经
   实现的收入。
-- 若通过 `listMinerHistory` 得到回升持续时长，优先积分为 PH-day，再乘
+- 若通过 `QueryMinerMetrics` 得到回升持续时长，优先积分为 PH-day，再乘
   同期 Hashprice，作为有观察窗口支撑的收益估算。
-- Hashprice 优先取 `listBtcNetworkHistory` 的窗口数据；采样不等间隔时做
-  时间加权。来源、币种、单位和平均方式写入报告。
+- Hashprice 优先取 `QueryBitcoinMetrics` 的窗口数据（窗口数据缺失时才
+  退回 `GetBitcoinMetrics` 并明确标注为当前快照）；采样不等间隔时做时间
+  加权。来源、币种、单位和平均方式写入报告。
 - 标成“/日”的数必须先按精确窗口小时数除以 24 换算天数。禁止把窗口
   合计 PH/s 直接乘 Hashprice 后标成每日收益。
 - 可交代：零算力样本中出现正增量的比例（有效挽回率），避免只报瞄准率
