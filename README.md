@@ -41,8 +41,7 @@ skills/
 ├── nonce-ops/        # MCP-native operational workflow & safety guidance
 │   ├── SKILL.md
 │   ├── agents/
-│   ├── assets/
-│   └── references/
+│   └── assets/
 └── reboot-report/    # Read-only reboot analysis & HTML report workflow
     ├── SKILL.md
     ├── agents/
